@@ -133,6 +133,23 @@ pub struct Scan {
     pub ms: u64,
 }
 
+impl Scan {
+    /// Drop items that were just moved or deleted, so the UI is correct before the rescan finishes.
+    pub fn remove(&mut self, paths: &std::collections::HashSet<&str>) {
+        for c in &mut self.cats {
+            let totals = &mut c.totals;
+            c.items.retain(|i| {
+                let gone = paths.contains(i.path.as_str());
+                if gone {
+                    let t = &mut totals[i.risk as usize];
+                    *t = t.saturating_sub(i.size);
+                }
+                !gone
+            });
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Mode {
     /// The root itself is one item.
@@ -482,6 +499,16 @@ mod tests {
         assert_eq!(d.cats[0].items, s.cats[0].items);
         assert_eq!(d.cats[2].totals, [1, 2, 3, 4]);
         assert!(d.fda_denied && d.at == 5);
+    }
+
+    #[test]
+    fn remove_drops_items_and_their_totals() {
+        let it = |p: &str, size, risk| Item { path: p.into(), size, mtime: 0, risk };
+        let mut s = Scan::default();
+        s.cats.push(CatResult { cat: Cat::Caches, totals: [30, 5, 0, 0], items: vec![it("/a", 10, Risk::Safe), it("/b", 20, Risk::Safe), it("/c", 5, Risk::Review)] });
+        s.remove(&["/a", "/c", "/nope"].into_iter().collect());
+        assert_eq!(s.cats[0].totals, [20, 0, 0, 0]);
+        assert_eq!(s.cats[0].items, vec![it("/b", 20, Risk::Safe)]);
     }
 
     #[test]

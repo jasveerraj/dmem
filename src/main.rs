@@ -5,6 +5,7 @@
 mod actions;
 mod disk;
 mod gfx;
+mod prefs;
 mod scan;
 
 use std::num::NonZeroU32;
@@ -83,6 +84,12 @@ struct App {
     next_scan: Instant,
     pending: Option<Pending>,
     toast_until: Option<Instant>,
+    /// An action finished while a scan was running: that result is stale, scan again.
+    rescan_again: bool,
+    /// Saved position/mode from the previous run.
+    saved: Option<prefs::Prefs>,
+    /// Debounce for writing window.txt after the window moves.
+    save_at: Option<Instant>,
 }
 
 fn unix_now() -> u64 {
@@ -112,7 +119,13 @@ impl App {
             next_scan: Instant::now(),
             pending: None,
             toast_until: None,
+            rescan_again: false,
+            saved: scan::data_dir().and_then(|d| prefs::load(&d)),
+            save_at: None,
         };
+        if let Some(p) = app.saved {
+            app.view.mode = p.mode;
+        }
         // Open instantly from the cache, then refresh in the background.
         if let Some(s) = scan::load_cache() {
             app.apply_scan(s);
@@ -122,9 +135,6 @@ impl App {
 
     /// Fold a scan into the view: headline numbers, section order, pre-selection of SAFE items.
     fn apply_scan(&mut self, s: Scan) {
-        let sum = |r: Risk| s.cats.iter().map(|c| c.totals[r as usize]).sum::<u64>();
-        self.view.reclaimable = Some(sum(Risk::Safe));
-        self.view.review = sum(Risk::Review);
         let mut order: Vec<usize> = (0..CATS.len()).collect();
         order.sort_by_key(|&i| std::cmp::Reverse(s.cats[i].total()));
         self.view.order = order;
@@ -138,7 +148,30 @@ impl App {
         }
         self.view.now = unix_now();
         self.view.scan = Some(s);
+        self.refresh_headline();
         self.view.scroll = self.view.scroll.min(self.view.max_scroll());
+    }
+
+    /// Persist position + mode for the next launch.
+    fn save_prefs(&mut self) {
+        self.save_at = None;
+        let (Some(win), Some(dir)) = (&self.window, scan::data_dir()) else { return };
+        let Ok(pos) = win.outer_position() else { return };
+        let l = pos.to_logical::<f64>(win.scale_factor());
+        let p = prefs::Prefs { x: l.x, y: l.y, mode: self.view.mode };
+        if self.saved != Some(p) {
+            prefs::save(&dir, &p);
+            self.saved = Some(p);
+        }
+    }
+
+    /// Recompute headline numbers from the current scan.
+    fn refresh_headline(&mut self) {
+        let Some(s) = self.view.scan.as_ref() else { return };
+        let sum = |r: Risk| s.cats.iter().map(|c| c.totals[r as usize]).sum::<u64>();
+        let (safe, review) = (sum(Risk::Safe), sum(Risk::Review));
+        self.view.reclaimable = Some(safe);
+        self.view.review = review;
     }
 
     fn start_scan(&mut self) {
@@ -182,6 +215,7 @@ impl App {
             self.view.hover = None;
         }
         self.apply_size();
+        self.save_prefs();
     }
 
     fn update_max_h(&mut self) {
@@ -328,7 +362,7 @@ impl App {
             let size = disk::fmt_gb(p.total);
             let noun = |n: usize| format!("{n} item{}", if n == 1 { "" } else { "s" });
             let (title, summary, ok_label, danger, mut warn) = match (p.kind, p.stage) {
-                (Kind::Trash, 0) => ("Move to Trash?".to_string(), format!("Would free {size} across {}", noun(n)), "Move to Trash".to_string(), false, vec!["Recoverable from the Trash.".to_string()]),
+                (Kind::Trash, 0) => ("Move to Trash?".to_string(), format!("Would move {size} · {}", noun(n)), "Move to Trash".to_string(), false, vec!["Recoverable. Frees space once emptied.".to_string()]),
                 (Kind::Trash, _) => ("Are you sure?".to_string(), format!("{size} · {}", noun(n)), format!("Yes, move {size}"), true, vec![]),
                 (Kind::EmptyTrash, 0) => ("Empty Trash?".to_string(), format!("Would free {size} permanently"), "Empty Trash".to_string(), true, vec!["Cannot be undone.".to_string()]),
                 (Kind::EmptyTrash, _) => ("Are you sure?".to_string(), format!("Permanently delete {size}"), format!("Yes, delete {size}"), true, vec![]),
@@ -409,9 +443,21 @@ impl App {
         };
         self.view.toast = Some((msg, ok));
         self.toast_until = Some(Instant::now() + TOAST_FOR);
-        // Refresh totals: disk numbers now, folder sizes via a background rescan.
+        // Update the list at once, then refresh disk numbers and folder sizes.
+        if let Some(sc) = self.view.scan.as_mut() {
+            sc.remove(&o.done.iter().map(|d| d.0.as_str()).collect());
+            scan::save_cache(sc);
+        }
+        self.refresh_headline();
+        self.view.hover = None;
+        self.view.scroll = self.view.scroll.min(self.view.max_scroll());
+        self.apply_size();
         self.view.disk = disk::read();
-        self.start_scan();
+        if self.view.scanning {
+            self.rescan_again = true;
+        } else {
+            self.start_scan();
+        }
         self.redraw();
     }
 
@@ -436,7 +482,7 @@ impl App {
 
     fn wake(&self) -> Instant {
         let mut base = self.next_disk.min(self.next_scan);
-        if let Some(t) = self.toast_until {
+        for t in [self.toast_until, self.save_at].into_iter().flatten() {
             base = base.min(t);
         }
         if self.animating { base.min(self.next_anim) } else { base }
@@ -485,8 +531,19 @@ impl ApplicationHandler<Ev> for App {
         let Ok(win) = el.create_window(attrs) else { return el.exit() };
         let win = Rc::new(win);
 
-        // Top-right corner of the primary monitor, below the menu bar.
-        if let Some(m) = el.primary_monitor() {
+        // Last position if it is still on a connected screen; otherwise top-right below the menu bar.
+        let restore = self.saved.filter(|p| {
+            el.available_monitors().any(|m| {
+                let sf = m.scale_factor();
+                let o = m.position().to_logical::<f64>(sf);
+                let z = m.size().to_logical::<f64>(sf);
+                let (cx, cy) = (p.x + 26.0, p.y + 26.0);
+                cx >= o.x && cx < o.x + z.width && cy >= o.y && cy < o.y + z.height
+            })
+        });
+        if let Some(p) = restore {
+            win.set_outer_position(LogicalPosition::new(p.x, p.y));
+        } else if let Some(m) = el.primary_monitor() {
             let sf = m.scale_factor();
             let ms = m.size().to_logical::<f64>(sf);
             let mp = m.position().to_logical::<f64>(sf);
@@ -510,7 +567,10 @@ impl ApplicationHandler<Ev> for App {
         match ev {
             Ev::ScanDone(r) => {
                 self.view.scanning = false;
-                if let Some(s) = r {
+                if std::mem::take(&mut self.rescan_again) {
+                    // This result may still list items that were just removed.
+                    self.start_scan();
+                } else if let Some(s) = r {
                     scan::save_cache(&s);
                     self.apply_scan(s);
                     self.apply_size(); // content height may have changed
@@ -532,6 +592,9 @@ impl ApplicationHandler<Ev> for App {
             self.view.toast = None;
             self.redraw();
         }
+        if self.save_at.is_some_and(|t| now >= t) {
+            self.save_prefs();
+        }
         if now >= self.next_disk {
             let d = disk::read();
             if d != self.view.disk {
@@ -547,6 +610,10 @@ impl ApplicationHandler<Ev> for App {
         }
     }
 
+    fn exiting(&mut self, _el: &ActiveEventLoop) {
+        self.save_prefs();
+    }
+
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         el.set_control_flow(ControlFlow::WaitUntil(self.wake()));
     }
@@ -556,6 +623,7 @@ impl ApplicationHandler<Ev> for App {
         match ev {
             WindowEvent::CloseRequested => el.exit(),
             WindowEvent::RedrawRequested => self.draw(),
+            WindowEvent::Moved(_) => self.save_at = Some(Instant::now() + Duration::from_secs(1)),
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => match &event.logical_key {
                 Key::Named(NamedKey::Escape) if self.pending.is_some() => self.cancel_pending(),
                 Key::Named(NamedKey::Escape) => {
@@ -651,6 +719,8 @@ impl ApplicationHandler<Ev> for App {
                 if let Some((_, moved)) = self.press.take() {
                     if icon && !moved {
                         self.set_mode(Mode::Card);
+                    } else if moved {
+                        self.save_prefs();
                     }
                 }
             }

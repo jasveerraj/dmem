@@ -97,9 +97,9 @@ fn main() {
     v.exp_on = true; v.exp_t = 1.0; v.open_t[0] = 1.0; v.open_t[3] = 1.0; v.open_t[1] = 1.0;
     v.scroll = 0.0;
     save(&mut r, &v, 280.0, v.win_h() as f64, "m4_footer_trash", &dir);
-    v.confirm = Some(ConfirmView { title: "Move to Trash?".into(), summary: "Would free 22.3 GB across 14 items".into(),
+    v.confirm = Some(ConfirmView { title: "Move to Trash?".into(), summary: "Would move 22.3 GB · 14 items".into(),
         paths: vec!["~/.cache/huggingface".into(), "~/Library/Caches/Google".into(), "~/.cache/whisper".into()], more: 11,
-        warn: vec!["Recoverable from the Trash.".into()], ok_label: "Move to Trash".into(), danger: false });
+        warn: vec!["Recoverable. Frees space once emptied.".into()], ok_label: "Move to Trash".into(), danger: false });
     save(&mut r, &v, 280.0, v.win_h() as f64, "m4_confirm_expanded", &dir);
     let mut c = view("amber");
     c.confirm = Some(ConfirmView { title: "Are you sure?".into(), summary: "22.3 GB · 14 items".into(),

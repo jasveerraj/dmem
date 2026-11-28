@@ -28,12 +28,13 @@ Or build it yourself (Rust stable, macOS 11+): `scripts/bundle.sh` → `dist/dme
 - **Review ⌄** — expands a scrollable list of sections (Caches, Logs, Developer, Trash, Downloads, Mail & backups).
   Tick items, hover a row for *Reveal in Finder*, then **Move to Trash**.
 - Double-click the card for a one-line pill. Click the small brain in the header to collapse to the icon.
+- The widget remembers its position and mode between launches.
 - Keys: `r` rescan · `Space` toggle section under cursor · `m` mute · `q`/`Esc`/right-click quit (Esc/right-click cancel a confirmation first).
 
 ## Safety — read this
 
 - Nothing is ever deleted without an explicit click **and** an in-widget confirmation that previews
-  "Would free X across N items". More than 1 GB, or any CAREFUL item, needs a second confirmation.
+  "Would move X · N items". More than 1 GB, or any CAREFUL item, needs a second confirmation.
 - The default action is **Move to Trash** (NSFileManager), never `rm`, so items are recoverable.
   Moving to Trash does **not** free space until the Trash is emptied — dmem says so.
 - Only **SAFE** items (rebuildable caches/logs) are pre-selected. REVIEW = look first (old downloads,
