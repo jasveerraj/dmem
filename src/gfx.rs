@@ -1038,3 +1038,37 @@ fn split_path(path: &str, home: &str) -> (String, String) {
         _ => (p.clone(), String::new()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(risk: Risk) -> Item {
+        Item { path: "/x".into(), size: 1, mtime: 0, risk }
+    }
+
+    #[test]
+    fn confirm_buttons() {
+        assert_eq!(confirm_hit(50.0, 170.0), ConfirmHit::Cancel);
+        assert_eq!(confirm_hit(200.0, 170.0), ConfirmHit::Ok);
+        assert_eq!(confirm_hit(140.0, 170.0), ConfirmHit::None); // gap between buttons
+        assert_eq!(confirm_hit(50.0, 100.0), ConfirmHit::None); // above buttons
+    }
+
+    #[test]
+    fn selectable_rules() {
+        assert!(selectable(Cat::Caches, &item(Risk::Safe)));
+        assert!(selectable(Cat::Downloads, &item(Risk::Review)));
+        assert!(selectable(Cat::Backups, &item(Risk::Careful)));
+        assert!(!selectable(Cat::Caches, &item(Risk::Info)));
+        assert!(!selectable(Cat::Trash, &item(Risk::Safe)));
+    }
+
+    #[test]
+    fn collapsed_card_hits() {
+        let v = View::new(DiskInfo { total: 100, free_raw: 50, free_important: 50 });
+        assert_eq!(hit_test(&v, 250.0, 20.0), Hit::Brain);
+        assert_eq!(hit_test(&v, 100.0, 190.0), Hit::Toggle);
+        assert_eq!(hit_test(&v, 100.0, 100.0), Hit::None);
+    }
+}
