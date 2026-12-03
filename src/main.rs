@@ -90,6 +90,21 @@ struct App {
     saved: Option<prefs::Prefs>,
     /// Debounce for writing window.txt after the window moves.
     save_at: Option<Instant>,
+    /// Set while the card is pushed up to stay on screen: (y the user chose, y we moved it to).
+    lift: Option<(f64, f64)>,
+}
+
+/// Room kept free at the bottom of the monitor (the Dock draws above floating windows).
+const BOTTOM_GAP: f64 = 80.0;
+
+/// Top edge for a window of height `h` placed at `anchor`, moved up only if it would run off the bottom.
+fn fit_y(anchor: f64, h: f64, top: f64, bottom: f64) -> f64 {
+    let limit = bottom - BOTTOM_GAP - h;
+    if anchor <= limit {
+        anchor
+    } else {
+        limit.max(top + 24.0).min(anchor)
+    }
 }
 
 fn unix_now() -> u64 {
@@ -122,6 +137,7 @@ impl App {
             rescan_again: false,
             saved: scan::data_dir().and_then(|d| prefs::load(&d)),
             save_at: None,
+            lift: None,
         };
         if let Some(p) = app.saved {
             app.view.mode = p.mode;
@@ -158,7 +174,12 @@ impl App {
         let (Some(win), Some(dir)) = (&self.window, scan::data_dir()) else { return };
         let Ok(pos) = win.outer_position() else { return };
         let l = pos.to_logical::<f64>(win.scale_factor());
-        let p = prefs::Prefs { x: l.x, y: l.y, mode: self.view.mode };
+        // While lifted, remember where the user put it, not where we pushed it.
+        let y = match self.lift {
+            Some((anchor, set)) if (l.y - set).abs() < 2.0 => anchor,
+            _ => l.y,
+        };
+        let p = prefs::Prefs { x: l.x, y, mode: self.view.mode };
         if self.saved != Some(p) {
             prefs::save(&dir, &p);
             self.saved = Some(p);
@@ -198,10 +219,32 @@ impl App {
     /// Apply the current mode/animation state to the OS window and repaint.
     fn apply_size(&mut self) {
         let (w, h) = self.size();
+        self.keep_on_screen(h);
         if let Some(win) = &self.window {
             let _ = win.request_inner_size(LogicalSize::new(w, h));
             win.request_redraw();
         }
+    }
+
+    /// Move the card up while it is too tall for its spot, and back down when it shrinks.
+    fn keep_on_screen(&mut self, h: f64) {
+        let Some(win) = &self.window else { return };
+        let (Ok(pos), Some(m)) = (win.outer_position(), win.current_monitor()) else { return };
+        let sf = win.scale_factor();
+        let l = pos.to_logical::<f64>(sf);
+        // If the window is not where we left it, the user dragged it: that is the new anchor.
+        let anchor = match self.lift {
+            Some((anchor, set)) if (l.y - set).abs() < 2.0 => anchor,
+            _ => l.y,
+        };
+        let msf = m.scale_factor();
+        let top = m.position().to_logical::<f64>(msf).y;
+        let bottom = top + m.size().to_logical::<f64>(msf).height;
+        let y = if self.view.mode == Mode::Card { fit_y(anchor, h, top, bottom) } else { anchor };
+        if (y - l.y).abs() >= 1.0 {
+            win.set_outer_position(LogicalPosition::new(l.x, y));
+        }
+        self.lift = ((anchor - y).abs() >= 1.0).then_some((anchor, y));
     }
 
     fn set_mode(&mut self, m: Mode) {
@@ -730,11 +773,39 @@ impl ApplicationHandler<Ev> for App {
     }
 }
 
+/// Append panics to panic.log (local only): the release binary is stripped and aborts,
+/// so a macOS crash report alone does not say what went wrong.
+fn log_panics() {
+    let Some(dir) = scan::data_dir() else { return };
+    std::panic::set_hook(Box::new(move |info| {
+        use std::io::Write;
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("panic.log")) {
+            let _ = writeln!(f, "{} v{} {info}", unix_now(), env!("CARGO_PKG_VERSION"));
+        }
+    }));
+}
+
 fn main() {
+    log_panics();
     let mut b = EventLoop::<Ev>::with_user_event();
     b.with_activation_policy(ActivationPolicy::Accessory);
     let el = b.build().expect("event loop");
     el.set_control_flow(ControlFlow::Wait);
     let mut app = App::new(el.create_proxy());
     el.run_app(&mut app).expect("run");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit_y;
+
+    #[test]
+    fn card_stays_on_screen() {
+        assert_eq!(fit_y(44.0, 600.0, 0.0, 900.0), 44.0); // fits: unchanged
+        assert_eq!(fit_y(700.0, 600.0, 0.0, 900.0), 220.0); // moved up
+        assert_eq!(fit_y(700.0, 2000.0, 0.0, 900.0), 24.0); // taller than the screen: pin near top
+        assert_eq!(fit_y(10.0, 2000.0, 0.0, 900.0), 10.0); // never moved down
+        assert_eq!(fit_y(-300.0, 600.0, -900.0, 0.0), -680.0); // monitor above the primary one
+    }
 }

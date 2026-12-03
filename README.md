@@ -44,6 +44,7 @@ Or build it yourself (Rust stable, macOS 11+): `scripts/bundle.sh` → `dist/dme
   system paths, your home folder itself, `..` tricks and symlink escapes are refused.
 - **Empty Trash** is the only permanent delete: direct children of `~/.Trash` only, after confirmation.
 - Every action is appended to `~/Library/Application Support/dmem/actions.log` (time, action, bytes, path).
+- If dmem ever crashes, the reason is appended to `panic.log` in the same folder (local only; nothing is sent).
 - Scanning is read-only: one background thread at low priority, never crosses filesystems or follows symlinks.
   Sizes are allocated bytes like `du`. Scan results are cached in `~/Library/Application Support/dmem/cache.tsv`.
 - No network access, no auto-delete, no system-file cleaning.

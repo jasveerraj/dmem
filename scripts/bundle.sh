@@ -5,7 +5,13 @@ cd "$(dirname "$0")/.."
 APP=dist/dmem.app
 VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 
+# Keep this machine's folder names (including the user name) out of the binary.
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/home --remap-path-prefix=$PWD=/dmem"
+
 cargo build --release
+if LC_ALL=C grep -qaF "$HOME/" target/release/dmem; then
+  echo "error: the binary still contains paths under your home folder" >&2; exit 1
+fi
 rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp target/release/dmem "$APP/Contents/MacOS/dmem"
 
