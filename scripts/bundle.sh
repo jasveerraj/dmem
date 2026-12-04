@@ -44,11 +44,14 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 
+# Licence notices for the libraries compiled into the app.
+python3 -I scripts/licenses.py "$APP/Contents/Resources/THIRD-PARTY-LICENSES.txt"
+
 # Ad-hoc sign so it runs on Apple Silicon without "damaged" errors.
 codesign --force --deep --sign - "$APP"
 
 # Disk image with an Applications shortcut.
-STAGE=dist/dmg; mkdir -p $STAGE && cp -R "$APP" $STAGE/ && ln -s /Applications $STAGE/Applications
+STAGE=dist/dmg; mkdir -p $STAGE && cp -R "$APP" $STAGE/ && cp "$APP/Contents/Resources/THIRD-PARTY-LICENSES.txt" $STAGE/ && ln -s /Applications $STAGE/Applications
 hdiutil create -volname dmem -srcfolder $STAGE -ov -format UDZO dist/dmem.dmg >/dev/null
 rm -rf $STAGE
 echo "Built: $APP and dist/dmem.dmg"

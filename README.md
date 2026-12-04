@@ -62,3 +62,5 @@ Use at your own risk (see LICENSE). Tests (`cargo test`) exercise the validator,
 
 MIT. Includes a vendored, patched copy of [softbuffer](https://github.com/rust-windowing/softbuffer)
 (MIT/Apache-2.0, see `vendor/softbuffer`) so transparent windows render correctly on macOS.
+
+Notices for the libraries built into the app ship inside the download as `THIRD-PARTY-LICENSES.txt`.
