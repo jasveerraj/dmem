@@ -806,7 +806,9 @@ impl Renderer {
         }
         // Thin scrollbar.
         let ms = v.max_scroll();
-        if ms > 0.5 {
+        // While the card is opening or closing there may be no room for the 24 px minimum thumb
+        // (and `clamp` panics if its minimum exceeds its maximum).
+        if ms > 0.5 && vp_bot - vp_top >= 32.0 {
             let (ty0, ty1) = (vp_top + 4.0, vp_bot - 4.0);
             let th = ((ty1 - ty0) * v.list_h() / v.content_h()).clamp(24.0, ty1 - ty0);
             let ty = ty0 + (ty1 - ty0 - th) * (v.scroll / ms).clamp(0.0, 1.0);
@@ -1062,6 +1064,25 @@ mod tests {
         assert!(selectable(Cat::Backups, &item(Risk::Careful)));
         assert!(!selectable(Cat::Caches, &item(Risk::Info)));
         assert!(!selectable(Cat::Trash, &item(Risk::Safe)));
+    }
+
+    /// Regression: the scrollbar panicked in the frames where the list was only a few pixels tall.
+    #[test]
+    fn renders_every_expansion_step() {
+        let mut scan = Scan::default();
+        scan.cats = CATS.iter().map(|&cat| crate::scan::CatResult { cat, totals: [0; 4], items: vec![item(Risk::Safe); 50] }).collect();
+        let mut v = View::new(DiskInfo { total: 100, free_raw: 50, free_important: 50 });
+        v.scan = Some(scan);
+        v.order = (0..CATS.len()).collect();
+        v.open_t[0] = 1.0;
+        v.max_h = 720.0;
+        let mut r = Renderer::new();
+        for step in 0..=400 {
+            v.exp_t = step as f32 / 400.0;
+            let (w, h) = (280u32, v.win_h().round() as u32);
+            let mut buf = vec![0u32; (w * h) as usize];
+            r.render(&v, w, h, 1.0, &mut buf);
+        }
     }
 
     #[test]
