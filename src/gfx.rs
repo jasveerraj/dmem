@@ -198,6 +198,9 @@ impl Hit {
 
 /// Hit-test in logical px (card mode). Mirrors `draw_list` geometry.
 pub fn hit_test(v: &View, x: f32, y: f32) -> Hit {
+    if y >= v.win_h() {
+        return Hit::None;
+    }
     if y < 44.0 && y > 10.0 && x > 234.0 {
         return Hit::Brain;
     }
@@ -562,7 +565,12 @@ impl Renderer {
         pix.fill(Color::TRANSPARENT);
 
         let lw = w as f32 / scale;
-        let lh = h as f32 / scale;
+        // The card may be shorter than the window: during an animation the window keeps one size
+        // (so buffers are reused, not reallocated every frame) and the rest stays transparent.
+        let lh = match v.mode {
+            Mode::Card => (h as f32 / scale).min(v.win_h().round()),
+            _ => h as f32 / scale,
+        };
         let ts = Transform::from_scale(scale, scale);
         let round = matches!(v.mode, Mode::Icon | Mode::Pill);
 
@@ -1083,6 +1091,18 @@ mod tests {
             let mut buf = vec![0u32; (w * h) as usize];
             r.render(&v, w, h, 1.0, &mut buf);
         }
+    }
+
+    #[test]
+    fn nothing_drawn_below_the_card() {
+        let v = View::new(DiskInfo { total: 100, free_raw: 50, free_important: 50 });
+        let (w, h) = (280u32, 700u32);
+        let mut buf = vec![0u32; (w * h) as usize];
+        Renderer::new().render(&v, w, h, 1.0, &mut buf);
+        let card = v.win_h().round() as u32;
+        assert!(buf[(w * (card / 2) + w / 2) as usize] >> 24 > 0);
+        assert!(buf[(w * card) as usize..].iter().all(|&p| p == 0));
+        assert_eq!(hit_test(&v, 100.0, 600.0), Hit::None);
     }
 
     #[test]

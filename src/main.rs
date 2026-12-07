@@ -92,6 +92,8 @@ struct App {
     save_at: Option<Instant>,
     /// Set while the card is pushed up to stay on screen: (y the user chose, y we moved it to).
     lift: Option<(f64, f64)>,
+    /// Window height held for the whole of an animation (the taller of its start and end).
+    hold_h: f32,
 }
 
 /// Room kept free at the bottom of the monitor (the Dock draws above floating windows).
@@ -138,6 +140,7 @@ impl App {
             saved: scan::data_dir().and_then(|d| prefs::load(&d)),
             save_at: None,
             lift: None,
+            hold_h: 0.0,
         };
         if let Some(p) = app.saved {
             app.view.mode = p.mode;
@@ -212,7 +215,11 @@ impl App {
         match self.view.mode {
             Mode::Icon => SIZE_ICON,
             Mode::Pill => SIZE_PILL,
-            Mode::Card => (WIDTH, self.view.win_h().round() as f64),
+            Mode::Card => {
+                let h = self.view.win_h();
+                let h = if self.animating { h.max(self.hold_h) } else { h };
+                (WIDTH, h.round() as f64)
+            }
         }
     }
 
@@ -269,7 +276,20 @@ impl App {
         }
     }
 
+    /// Card height once the current animation has finished.
+    fn target_h(&mut self) -> f32 {
+        let (exp, open) = (self.view.exp_t, self.view.open_t);
+        self.view.exp_t = if self.view.exp_on { 1.0 } else { 0.0 };
+        self.view.open_t = self.open_target.map(|o| if o { 1.0 } else { 0.0 });
+        let h = self.view.win_h();
+        self.view.exp_t = exp;
+        self.view.open_t = open;
+        h
+    }
+
     fn start_anim(&mut self) {
+        let held = if self.animating { self.hold_h } else { 0.0 };
+        self.hold_h = held.max(self.view.win_h()).max(self.target_h());
         self.animating = true;
         self.next_anim = Instant::now();
     }
