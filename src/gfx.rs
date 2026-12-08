@@ -17,6 +17,8 @@ pub const SIZE_PILL: (f64, f64) = (256.0, 44.0);
 pub const TOP_H: f32 = 212.0;
 const HEAD_H: f32 = 38.0;
 const ITEM_H: f32 = 36.0;
+/// "Grant access" row at the top of the list when macOS refused some folders.
+const HINT_H: f32 = 34.0;
 /// Sticky footer (selection summary + action) below the list.
 const LIST_PAD: f32 = 46.0;
 const BTN_W: f32 = 108.0;
@@ -149,7 +151,12 @@ impl View {
         if self.order.is_empty() {
             return 44.0;
         }
-        self.order.iter().map(|&ci| HEAD_H + self.open_t[ci] * self.items(ci).len() as f32 * ITEM_H).sum()
+        let secs: f32 = self.order.iter().map(|&ci| HEAD_H + self.open_t[ci] * self.items(ci).len() as f32 * ITEM_H).sum();
+        self.hint_h() + secs
+    }
+
+    fn hint_h(&self) -> f32 {
+        if self.scan.as_ref().is_some_and(|s| s.fda_denied) { HINT_H } else { 0.0 }
     }
 
     pub fn list_h(&self) -> f32 {
@@ -181,6 +188,7 @@ pub enum Hit {
     Toggle,
     Footer,
     EmptyTrash,
+    Access,
     Head(usize),
     Check(usize, usize),
     Reveal(usize, usize),
@@ -213,6 +221,10 @@ pub fn hit_test(v: &View, x: f32, y: f32) -> Hit {
     }
     if v.exp_t > 0.02 && y >= TOP_H && y < v.vp_bottom() {
         let mut cy = TOP_H - v.scroll;
+        if y < cy + v.hint_h() {
+            return Hit::Access;
+        }
+        cy += v.hint_h();
         for &ci in &v.order {
             if (cy..cy + HEAD_H).contains(&y) {
                 if CATS[ci] == Cat::Trash && v.cat_total(ci) > 0 && x >= right - 18.0 - CHIP_W && x < right - 18.0 {
@@ -786,6 +798,10 @@ impl Renderer {
             return;
         };
         let mut cy = vp_top - v.scroll;
+        if v.hint_h() > 0.0 {
+            self.draw_hint(right, cy, sc);
+            cy += HINT_H;
+        }
         for (n, &ci) in v.order.iter().enumerate() {
             let res = &scan.cats[ci];
             let items = &res.items;
@@ -915,6 +931,15 @@ impl Renderer {
     }
 
     #[allow(clippy::too_many_arguments)]
+    fn draw_hint(&mut self, right: f32, cy: f32, sc: f32) {
+        if let Some(r) = rrect(LEFT - 8.0, cy + 4.0, right - LEFT + 16.0, HINT_H - 8.0, 8.0) {
+            self.fill(&r, &paint_solid(col(AMBER, 0.14)), sc);
+        }
+        let base = cy + HINT_H / 2.0 + 4.0;
+        self.text(Face::Regular, "Some folders are hidden", LEFT, base, 11.0, 0.0, TEXT, 0.9, sc);
+        self.text_right(Face::Bold, "Grant access", right, base, 11.0, 0.0, AMBER, 1.0, sc);
+    }
+
     fn draw_head(&mut self, cat: Cat, total: u64, risk: Risk, open_t: f32, left: f32, right: f32, cy: f32, sc: f32) {
         let empty = total == 0;
         let a = if empty { 0.4 } else { 1.0 };
@@ -1103,6 +1128,21 @@ mod tests {
         assert!(buf[(w * (card / 2) + w / 2) as usize] >> 24 > 0);
         assert!(buf[(w * card) as usize..].iter().all(|&p| p == 0));
         assert_eq!(hit_test(&v, 100.0, 600.0), Hit::None);
+    }
+
+    #[test]
+    fn access_hint_row() {
+        let mut v = View::new(DiskInfo { total: 100, free_raw: 50, free_important: 50 });
+        let cats = CATS.iter().map(|&cat| crate::scan::CatResult { cat, totals: [0; 4], items: vec![] }).collect();
+        v.scan = Some(Scan { cats, ..Default::default() });
+        v.order = (0..CATS.len()).collect();
+        (v.exp_t, v.max_h) = (1.0, 720.0);
+        let plain = v.content_h();
+        assert_eq!(hit_test(&v, 100.0, TOP_H + 10.0), Hit::Head(0));
+        v.scan.as_mut().unwrap().fda_denied = true;
+        assert_eq!(v.content_h(), plain + HINT_H);
+        assert_eq!(hit_test(&v, 100.0, TOP_H + 10.0), Hit::Access);
+        assert_eq!(hit_test(&v, 100.0, TOP_H + HINT_H + 10.0), Hit::Head(0));
     }
 
     #[test]

@@ -14,6 +14,16 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// Open System Settings at Privacy & Security > Full Disk Access (the user grants it there).
+pub fn open_access_settings() {
+    std::thread::spawn(|| {
+        let url = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
+        if let Ok(mut c) = Command::new("/usr/bin/open").arg(url).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+            let _ = c.wait();
+        }
+    });
+}
+
 /// Reveal `path` in Finder (`open -R`). Harmless and read-only.
 pub fn reveal(path: &str) {
     let path = path.to_string();

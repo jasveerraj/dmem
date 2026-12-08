@@ -19,6 +19,7 @@ The app is only ad-hoc signed (not notarized), so the first time use **right-cli
 
 For Mail, Messages, Trash and iOS-backup sizes, grant **System Settings → Privacy & Security → Full Disk Access**
 to `dmem.app` and relaunch. Without it dmem still works; those folders just read as 0.
+If macOS refuses a folder, the list shows a **Grant access** row that opens that settings page. Quit and reopen dmem after granting.
 
 Or build it yourself (Rust stable, macOS 11+): `scripts/bundle.sh` → `dist/dmem.app` and `dist/dmem.dmg`.
 

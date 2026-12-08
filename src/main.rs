@@ -371,6 +371,7 @@ impl App {
             }
             Hit::Footer => self.begin_trash(),
             Hit::EmptyTrash => self.begin_empty_trash(),
+            Hit::Access => actions::open_access_settings(),
             Hit::Brain | Hit::None => {}
         }
     }
