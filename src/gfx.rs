@@ -1118,6 +1118,83 @@ mod tests {
         }
     }
 
+    /// Render and hit-test thousands of odd but possible states (any size, scroll, animation step,
+    /// hover, toast, confirm, scan contents) and make sure nothing panics.
+    #[test]
+    fn rendering_never_panics() {
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let mut rnd = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let words = ["", "x", "Library/Caches/Ünïcode 日本語 😀", "a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z/long-long-long-long-long-name.bin"];
+        let sizes = [0u64, 1, 999, 1_000_000, 123_456_789_012, 900_000_000_000_000];
+        let mut r = Renderer::new();
+        for round in 0..1500 {
+            let mut scan = Scan::default();
+            scan.fda_denied = rnd() < 0.5;
+            scan.cats = CATS
+                .iter()
+                .map(|&cat| {
+                    let n = [0, 1, 3, 50][(rnd() * 4.0) as usize];
+                    let items: Vec<Item> = (0..n)
+                        .map(|_| Item {
+                            path: words[(rnd() * 4.0) as usize].into(),
+                            size: sizes[(rnd() * 6.0) as usize],
+                            mtime: [0, 1_000, 2_000_000_000][(rnd() * 3.0) as usize],
+                            risk: [Risk::Safe, Risk::Review, Risk::Careful, Risk::Info][(rnd() * 4.0) as usize],
+                        })
+                        .collect();
+                    let mut totals = [0u64; 4];
+                    for i in &items {
+                        totals[i.risk as usize] += i.size;
+                    }
+                    crate::scan::CatResult { cat, totals, items }
+                })
+                .collect();
+            let free = (rnd() * 100.0) as u64;
+            let mut v = View::new(DiskInfo { total: [0, 100][(rnd() * 2.0) as usize], free_raw: free, free_important: free * 2 });
+            v.mode = [Mode::Icon, Mode::Pill, Mode::Card][(rnd() * 3.0) as usize];
+            v.scan = if rnd() < 0.1 { None } else { Some(scan) };
+            v.order = if rnd() < 0.1 { vec![] } else { (0..CATS.len()).collect() };
+            v.open_t = [(); 6].map(|_| [0.0, 0.5, 1.0, rnd() as f32][(rnd() * 4.0) as usize]);
+            v.exp_t = [0.0, 0.001, 1.0, rnd() as f32][(rnd() * 4.0) as usize];
+            v.exp_on = v.exp_t > 0.5;
+            v.max_h = [0.0, 50.0, 300.0, 720.0, 2000.0][(rnd() * 5.0) as usize];
+            v.scroll = ((rnd() - 0.2) * 3000.0) as f32;
+            v.now = [0, 1_500_000_000, 2_100_000_000][(rnd() * 3.0) as usize];
+            v.scanning = rnd() < 0.5;
+            v.reclaimable = if rnd() < 0.3 { None } else { Some(sizes[(rnd() * 6.0) as usize]) };
+            v.review = sizes[(rnd() * 6.0) as usize];
+            v.hover = if rnd() < 0.5 { Some(((rnd() * 8.0) as usize % 6, (rnd() * 60.0) as usize)) } else { None };
+            v.hover_reveal = rnd() < 0.5;
+            if rnd() < 0.3 {
+                v.toast = Some((words[(rnd() * 4.0) as usize].repeat(3), rnd() < 0.5));
+            }
+            if rnd() < 0.2 {
+                v.confirm = Some(ConfirmView {
+                    title: words[(rnd() * 4.0) as usize].into(),
+                    summary: words[(rnd() * 4.0) as usize].into(),
+                    paths: (0..(rnd() * 8.0) as usize).map(|i| words[i % 4].into()).collect(),
+                    more: (rnd() * 20.0) as usize,
+                    warn: vec![words[(rnd() * 4.0) as usize].into()],
+                    ok_label: "Move".into(),
+                    danger: rnd() < 0.5,
+                });
+            }
+            let scale = if round % 5 == 0 { 2.0 } else { 1.0 };
+            let (w, h) = ([1.0, 52.0, 256.0, 280.0, 400.0][(rnd() * 5.0) as usize], [1.0, 44.0, 212.0, v.win_h(), 700.0][(rnd() * 5.0) as usize]);
+            let (pw, ph) = ((w * scale) as u32, ((h * scale) as u32).max(1));
+            let mut buf = vec![0u32; (pw * ph) as usize];
+            r.render(&v, pw, ph, scale, &mut buf);
+            for _ in 0..8 {
+                let _ = hit_test(&v, (rnd() * 320.0 - 20.0) as f32, (rnd() * 800.0 - 20.0) as f32);
+            }
+        }
+    }
+
     #[test]
     fn nothing_drawn_below_the_card() {
         let v = View::new(DiskInfo { total: 100, free_raw: 50, free_important: 50 });
