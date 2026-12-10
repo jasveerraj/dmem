@@ -186,16 +186,26 @@ fn specs() -> Vec<Spec> {
         spec(Dev, "Library/Developer/Xcode/DerivedData", Whole, Safe),
         spec(Dev, "Library/Developer/Xcode/Archives", Whole, Review),
         spec(Dev, "Library/Developer/Xcode/iOS DeviceSupport", Whole, Review),
+        spec(Dev, "Library/Developer/Xcode/watchOS DeviceSupport", Whole, Review),
+        spec(Dev, "Library/Developer/Xcode/tvOS DeviceSupport", Whole, Review),
         spec(Dev, "Library/Developer/CoreSimulator", Whole, Review),
         spec(Dev, "Library/Caches/Homebrew", Whole, Safe),
         spec(Dev, "Library/Caches/pip", Whole, Safe),
         spec(Dev, ".cache/pip", Whole, Safe),
         spec(Dev, ".cache/uv", Whole, Safe),
         spec(Dev, ".npm", Whole, Safe),
+        spec(Dev, "Library/pnpm/store", Whole, Safe),
+        spec(Dev, ".pnpm-store", Whole, Safe),
+        spec(Dev, ".yarn/berry/cache", Whole, Safe),
+        spec(Dev, ".bun/install/cache", Whole, Safe),
         spec(Dev, ".cargo/registry", Whole, Safe),
         spec(Dev, ".cargo/git", Whole, Safe),
         spec(Dev, ".gradle/caches", Whole, Safe),
+        spec(Dev, ".gradle/wrapper/dists", Whole, Safe),
         spec(Dev, ".m2/repository", Whole, Review),
+        // Re-downloadable, but needed to build offline: look first.
+        spec(Dev, "go/pkg/mod", Whole, Review),
+        spec(Dev, ".nuget/packages", Whole, Review),
         // Docker's disk image: reported, never offered for deletion.
         spec(Dev, "Library/Containers/com.docker.docker/Data/vms", Whole, Info),
         Spec { protected: true, ..spec(Trash, ".Trash", Children, Review) },
@@ -477,6 +487,31 @@ pub fn load_cache() -> Option<Scan> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dev_caches_are_deletable_but_their_neighbours_are_not() {
+        let h = std::env::temp_dir().join(format!("dmem-devcache-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&h);
+        let roots = trash_roots(&h);
+        let caches = ["Library/pnpm/store", ".pnpm-store", ".yarn/berry/cache", ".bun/install/cache", ".gradle/wrapper/dists",
+            "go/pkg/mod", ".nuget/packages", "Library/Developer/Xcode/watchOS DeviceSupport", "Library/Developer/Xcode/tvOS DeviceSupport"];
+        // tools, settings and source code that sit right next to those caches
+        let neighbours = ["Library/pnpm/pnpm", ".bun/bin/bun", ".gradle/gradle.properties", "go/src/app/main.go", "go/bin/tool", ".yarn/releases/yarn.cjs"];
+        for p in caches.iter().chain(&neighbours) {
+            let f = h.join(p).join("x");
+            fs::create_dir_all(f.parent().unwrap()).unwrap();
+            fs::write(&f, b"x").unwrap();
+        }
+        for c in caches {
+            assert!(crate::actions::validate(&h, &roots, &h.join(c)).is_ok(), "{c} should be allowed");
+        }
+        for n in neighbours {
+            assert!(crate::actions::validate(&h, &roots, &h.join(n)).is_err(), "{n} must be refused");
+        }
+        assert!(crate::actions::validate(&h, &roots, &h.join("go")).is_err());
+        assert!(crate::actions::validate(&h, &roots, &h.join(".bun")).is_err());
+        let _ = fs::remove_dir_all(&h);
+    }
 
     #[test]
     fn topn_keeps_largest() {

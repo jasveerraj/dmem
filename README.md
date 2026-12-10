@@ -27,6 +27,8 @@ Or build it yourself (Rust stable, macOS 11+): `scripts/bundle.sh` → `dist/dme
 
 - **Brain icon** — click to open, drag to move. **Card** — disk usage, a category bar, and *Reclaimable* (SAFE items only).
 - **Review ⌄** — expands a scrollable list of sections (Caches, Logs, Developer, Trash, Downloads, Mail & backups).
+  Developer covers Xcode (DerivedData, archives, device support, simulators), Homebrew, pip/uv, npm, pnpm, Yarn, Bun,
+  Cargo, Gradle and Maven caches, plus Go modules and NuGet packages (REVIEW: needed for offline builds).
   Tick items, hover a row for *Reveal in Finder*, then **Move to Trash**.
 - Double-click the card for a one-line pill. Click the small brain in the header to collapse to the icon.
 - The widget remembers its position and mode between launches.
