@@ -5,6 +5,7 @@
 mod actions;
 mod disk;
 mod gfx;
+mod login;
 mod prefs;
 mod scan;
 
@@ -120,7 +121,7 @@ impl App {
             surface: None,
             ctx: None,
             renderer: Renderer::new(),
-            view: View::new(disk::read()),
+            view: View { login: Self::login_state(), ..View::new(disk::read()) },
             open_target: [false; 6],
             animating: false,
             next_anim: Instant::now(),
@@ -372,12 +373,32 @@ impl App {
             Hit::Footer => self.begin_trash(),
             Hit::EmptyTrash => self.begin_empty_trash(),
             Hit::Access => actions::open_access_settings(),
+            Hit::Login => self.toggle_login(),
             Hit::Brain | Hit::None => {}
         }
     }
 
     fn home() -> std::path::PathBuf {
         std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+    }
+
+    /// The running binary, when it belongs to an installed app that may open at login.
+    fn installed_exe() -> Option<std::path::PathBuf> {
+        std::env::current_exe().ok().filter(|p| login::installed(p))
+    }
+
+    fn login_state() -> Option<bool> {
+        Self::installed_exe().map(|exe| login::enabled(&login::plist_path(&Self::home()), &exe))
+    }
+
+    fn toggle_login(&mut self) {
+        let (Some(exe), Some(on)) = (Self::installed_exe(), self.view.login) else { return };
+        if login::set(&login::plist_path(&Self::home()), &exe, !on).is_err() {
+            self.view.toast = Some(("Could not change the login item".into(), false));
+            self.toast_until = Some(Instant::now() + TOAST_FOR);
+        }
+        self.view.login = Self::login_state();
+        self.redraw();
     }
 
     /// Build the dry-run preview for the current selection ("Would move N items / X GB").

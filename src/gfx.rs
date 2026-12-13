@@ -19,6 +19,8 @@ const HEAD_H: f32 = 38.0;
 const ITEM_H: f32 = 36.0;
 /// "Grant access" row at the top of the list when macOS refused some folders.
 const HINT_H: f32 = 34.0;
+/// "Open at login" row after the last section.
+const LOGIN_H: f32 = 34.0;
 /// Sticky footer (selection summary + action) below the list.
 const LIST_PAD: f32 = 46.0;
 const BTN_W: f32 = 108.0;
@@ -73,6 +75,8 @@ pub struct View {
     /// Result message (text, ok) shown in place of the Reclaimable row for a few seconds.
     pub toast: Option<(String, bool)>,
     pub busy: bool,
+    /// Whether dmem opens at login; None hides the row (not running as an installed app).
+    pub login: Option<bool>,
 }
 
 pub struct ConfirmView {
@@ -128,6 +132,7 @@ impl View {
             confirm: None,
             toast: None,
             busy: false,
+            login: None,
         }
     }
 
@@ -152,11 +157,15 @@ impl View {
             return 44.0;
         }
         let secs: f32 = self.order.iter().map(|&ci| HEAD_H + self.open_t[ci] * self.items(ci).len() as f32 * ITEM_H).sum();
-        self.hint_h() + secs
+        self.hint_h() + secs + self.login_h()
     }
 
     fn hint_h(&self) -> f32 {
         if self.scan.as_ref().is_some_and(|s| s.fda_denied) { HINT_H } else { 0.0 }
+    }
+
+    fn login_h(&self) -> f32 {
+        if self.login.is_some() { LOGIN_H } else { 0.0 }
     }
 
     pub fn list_h(&self) -> f32 {
@@ -189,6 +198,7 @@ pub enum Hit {
     Footer,
     EmptyTrash,
     Access,
+    Login,
     Head(usize),
     Check(usize, usize),
     Reveal(usize, usize),
@@ -249,6 +259,9 @@ pub fn hit_test(v: &View, x: f32, y: f32) -> Hit {
                 }
             }
             cy += HEAD_H + bh;
+        }
+        if y >= cy && y < cy + v.login_h() {
+            return Hit::Login;
         }
     }
     Hit::None
@@ -828,6 +841,11 @@ impl Renderer {
             }
             cy += HEAD_H + bh;
         }
+        if let Some(on) = v.login {
+            if cy + LOGIN_H > vp_top && cy < vp_bot {
+                self.draw_login(on, right, cy, sc);
+            }
+        }
         // Thin scrollbar.
         let ms = v.max_scroll();
         // While the card is opening or closing there may be no room for the 24 px minimum thumb
@@ -940,6 +958,33 @@ impl Renderer {
         self.text_right(Face::Bold, "Grant access", right, base, 11.0, 0.0, AMBER, 1.0, sc);
     }
 
+    fn draw_login(&mut self, on: bool, right: f32, cy: f32, sc: f32) {
+        self.hline(LEFT, right, cy, 14, sc);
+        let mid = cy + LOGIN_H / 2.0;
+        self.draw_checkbox(on, GREEN, LEFT, mid - 6.0, sc);
+        self.text(Face::Regular, "Open at login", LEFT + 22.0, mid + 4.0, 11.0, 0.0, TEXT, 0.9, sc);
+    }
+
+    fn draw_checkbox(&mut self, on: bool, color: Rgb, bx: f32, by: f32, sc: f32) {
+        if let Some(r) = rrect(bx, by, 12.0, 12.0, 3.0) {
+            if on {
+                self.fill(&r, &paint_solid(col(color, 1.0)), sc);
+            } else {
+                self.stroke(&r, &paint_solid(col(MUTED, 0.7)), &Stroke { width: 1.2, ..Stroke::default() }, sc);
+            }
+        }
+        if on {
+            let mut pb = PathBuilder::new();
+            pb.move_to(bx + 3.0, by + 6.2);
+            pb.line_to(bx + 5.2, by + 8.4);
+            pb.line_to(bx + 9.2, by + 3.8);
+            if let Some(c) = pb.finish() {
+                let st = Stroke { width: 1.6, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
+                self.stroke(&c, &paint_solid(col((14, 16, 22), 1.0)), &st, sc);
+            }
+        }
+    }
+
     fn draw_head(&mut self, cat: Cat, total: u64, risk: Risk, open_t: f32, left: f32, right: f32, cy: f32, sc: f32) {
         let empty = total == 0;
         let a = if empty { 0.4 } else { 1.0 };
@@ -992,25 +1037,7 @@ impl Renderer {
         // Checkbox (report-only items get none).
         let rc = risk_color(it.risk);
         if selectable(cat, it) {
-            let (bx, by) = (left, y + 7.0);
-            let on = v.selected.contains(&it.path);
-            if let Some(r) = rrect(bx, by, 12.0, 12.0, 3.0) {
-                if on {
-                    self.fill(&r, &paint_solid(col(rc, 1.0)), sc);
-                } else {
-                    self.stroke(&r, &paint_solid(col(MUTED, 0.7)), &Stroke { width: 1.2, ..Stroke::default() }, sc);
-                }
-            }
-            if on {
-                let mut pb = PathBuilder::new();
-                pb.move_to(bx + 3.0, by + 6.2);
-                pb.line_to(bx + 5.2, by + 8.4);
-                pb.line_to(bx + 9.2, by + 3.8);
-                if let Some(c) = pb.finish() {
-                    let st = Stroke { width: 1.6, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
-                    self.stroke(&c, &paint_solid(col((14, 16, 22), 1.0)), &st, sc);
-                }
-            }
+            self.draw_checkbox(v.selected.contains(&it.path), rc, left, y + 7.0, sc);
         }
         let tx = left + 22.0;
         let size = fmt_gb(it.size);
@@ -1166,6 +1193,7 @@ mod tests {
             v.scroll = ((rnd() - 0.2) * 3000.0) as f32;
             v.now = [0, 1_500_000_000, 2_100_000_000][(rnd() * 3.0) as usize];
             v.scanning = rnd() < 0.5;
+            v.login = [None, Some(false), Some(true)][(rnd() * 3.0) as usize];
             v.reclaimable = if rnd() < 0.3 { None } else { Some(sizes[(rnd() * 6.0) as usize]) };
             v.review = sizes[(rnd() * 6.0) as usize];
             v.hover = if rnd() < 0.5 { Some(((rnd() * 8.0) as usize % 6, (rnd() * 60.0) as usize)) } else { None };
@@ -1220,6 +1248,20 @@ mod tests {
         assert_eq!(v.content_h(), plain + HINT_H);
         assert_eq!(hit_test(&v, 100.0, TOP_H + 10.0), Hit::Access);
         assert_eq!(hit_test(&v, 100.0, TOP_H + HINT_H + 10.0), Hit::Head(0));
+    }
+
+    #[test]
+    fn login_row_sits_after_the_last_section() {
+        let mut v = View::new(DiskInfo { total: 100, free_raw: 50, free_important: 50 });
+        let cats = CATS.iter().map(|&cat| crate::scan::CatResult { cat, totals: [0; 4], items: vec![] }).collect();
+        v.scan = Some(Scan { cats, ..Default::default() });
+        v.order = (0..CATS.len()).collect();
+        (v.exp_t, v.max_h) = (1.0, 720.0);
+        let plain = v.content_h();
+        v.login = Some(false);
+        assert_eq!(v.content_h(), plain + LOGIN_H);
+        assert_eq!(hit_test(&v, 100.0, TOP_H + plain - 5.0), Hit::Head(CATS.len() - 1));
+        assert_eq!(hit_test(&v, 100.0, TOP_H + plain + 10.0), Hit::Login);
     }
 
     #[test]

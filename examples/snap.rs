@@ -90,6 +90,11 @@ fn main() {
     let mut v = view("amber");
     v.exp_on = true; v.exp_t = 1.0;
     save(&mut r, &v, 280.0, v.win_h() as f64, "m4_expanded_closed", &dir);
+    v.login = Some(true);
+    save(&mut r, &v, 280.0, v.win_h() as f64, "m5_login_on", &dir);
+    v.login = Some(false);
+    save(&mut r, &v, 280.0, v.win_h() as f64, "m5_login_off", &dir);
+    v.login = None;
     v.open_t[4] = 0.45; v.exp_t = 0.9;
     save(&mut r, &v, 280.0, v.win_h() as f64, "m4_expanded_anim", &dir);
     // M4: footer + Empty chip (Trash open), confirm (dry run), careful confirm, toast.
