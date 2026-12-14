@@ -62,7 +62,7 @@ Use at your own risk (see LICENSE). Tests (`cargo test`) exercise the validator,
 - Deep scan (large/old files, `node_modules`/`target`, duplicates), Time Machine snapshot thinning,
   low-space alerts and a menu-bar item are not built yet.
 - Totals use decimal GB like Finder. Purgeable space is counted as free, as Finder does.
-- Hard links are not de-duplicated, so a few folders may be slightly over-counted.
+- A file with several hard links is counted once within each listed item, but again if it also appears in another item.
 
 ## License
 

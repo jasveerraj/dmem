@@ -5,7 +5,7 @@
 //! filesystems, never follows symlinks, yields regularly and is cancellable.
 
 use std::cmp::{Ordering as Ord_, Reverse};
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashSet};
 use std::ffi::c_int;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -258,6 +258,7 @@ impl Walker<'_> {
             return total;
         }
         let mut stack = vec![root.to_path_buf()];
+        let mut linked = HashSet::new(); // inodes with several names, counted once
         while let Some(dir) = stack.pop() {
             if self.cancelled() {
                 return total;
@@ -277,10 +278,12 @@ impl Walker<'_> {
                 if md.dev() != dev {
                     continue;
                 }
-                total += md.blocks() * 512;
                 if md.is_dir() {
                     stack.push(ent.path());
+                } else if md.nlink() > 1 && !linked.insert(md.ino()) {
+                    continue;
                 }
+                total += md.blocks() * 512;
             }
         }
         total
@@ -544,6 +547,23 @@ mod tests {
         s.remove(&["/a", "/c", "/nope"].into_iter().collect());
         assert_eq!(s.cats[0].totals, [20, 0, 0, 0]);
         assert_eq!(s.cats[0].items, vec![it("/b", 20, Risk::Safe)]);
+    }
+
+    #[test]
+    fn hard_links_are_counted_once() {
+        let d = std::env::temp_dir().join(format!("dmem-links-{}", std::process::id()));
+        fs::create_dir_all(d.join("sub")).unwrap();
+        fs::write(d.join("a"), vec![7u8; 1 << 20]).unwrap();
+        let cancel = AtomicBool::new(false);
+        let size = |d: &Path| {
+            let mut w = Walker { cancel: &cancel, ticks: 0, denied: false };
+            w.size_of(d, &fs::symlink_metadata(d).unwrap())
+        };
+        let one = size(&d);
+        fs::hard_link(d.join("a"), d.join("b")).unwrap();
+        fs::hard_link(d.join("a"), d.join("sub/c")).unwrap();
+        assert_eq!(size(&d), one);
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
