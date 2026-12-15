@@ -198,6 +198,8 @@ fn specs() -> Vec<Spec> {
         spec(Dev, ".pnpm-store", Whole, Safe),
         spec(Dev, ".yarn/berry/cache", Whole, Safe),
         spec(Dev, ".bun/install/cache", Whole, Safe),
+        // Downloaded extension packages; VS Code fetches them again when needed.
+        spec(Dev, "Library/Application Support/Code/CachedExtensionVSIXs", Whole, Safe),
         spec(Dev, ".cargo/registry", Whole, Safe),
         spec(Dev, ".cargo/git", Whole, Safe),
         spec(Dev, ".gradle/caches", Whole, Safe),
@@ -497,9 +499,9 @@ mod tests {
         let _ = fs::remove_dir_all(&h);
         let roots = trash_roots(&h);
         let caches = ["Library/pnpm/store", ".pnpm-store", ".yarn/berry/cache", ".bun/install/cache", ".gradle/wrapper/dists",
-            "go/pkg/mod", ".nuget/packages", "Library/Developer/Xcode/watchOS DeviceSupport", "Library/Developer/Xcode/tvOS DeviceSupport"];
+            "go/pkg/mod", ".nuget/packages", "Library/Application Support/Code/CachedExtensionVSIXs", "Library/Developer/Xcode/watchOS DeviceSupport", "Library/Developer/Xcode/tvOS DeviceSupport"];
         // tools, settings and source code that sit right next to those caches
-        let neighbours = ["Library/pnpm/pnpm", ".bun/bin/bun", ".gradle/gradle.properties", "go/src/app/main.go", "go/bin/tool", ".yarn/releases/yarn.cjs"];
+        let neighbours = ["Library/Application Support/Code/User/settings.json", "Library/Application Support/Code/User/workspaceStorage", "Library/pnpm/pnpm", ".bun/bin/bun", ".gradle/gradle.properties", "go/src/app/main.go", "go/bin/tool", ".yarn/releases/yarn.cjs"];
         for p in caches.iter().chain(&neighbours) {
             let f = h.join(p).join("x");
             fs::create_dir_all(f.parent().unwrap()).unwrap();
