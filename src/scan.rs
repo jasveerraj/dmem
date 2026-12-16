@@ -210,6 +210,8 @@ fn specs() -> Vec<Spec> {
         spec(Dev, ".nuget/packages", Whole, Review),
         // Docker's disk image: reported, never offered for deletion.
         spec(Dev, "Library/Containers/com.docker.docker/Data/vms", Whole, Info),
+        // Downloaded AI models: often large, but chosen by you. Remove them with `ollama rm`.
+        spec(Dev, ".ollama/models", Whole, Info),
         Spec { protected: true, ..spec(Trash, ".Trash", Children, Review) },
         Spec { min_age_days: 90, ..spec(Downloads, "Downloads", Children, Review) },
         Spec { protected: true, ..spec(Backups, "Library/Application Support/MobileSync/Backup", Children, Careful) },
@@ -512,6 +514,11 @@ mod tests {
         }
         for n in neighbours {
             assert!(crate::actions::validate(&h, &roots, &h.join(n)).is_err(), "{n} must be refused");
+        }
+        // report-only: listed, never movable
+        fs::create_dir_all(h.join(".ollama/models/blobs")).unwrap();
+        for p in [".ollama", ".ollama/models", ".ollama/models/blobs"] {
+            assert!(crate::actions::validate(&h, &roots, &h.join(p)).is_err(), "{p} must be refused");
         }
         assert!(crate::actions::validate(&h, &roots, &h.join("go")).is_err());
         assert!(crate::actions::validate(&h, &roots, &h.join(".bun")).is_err());

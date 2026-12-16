@@ -44,7 +44,7 @@ Or build it yourself (Rust stable, macOS 11+): `scripts/bundle.sh` → `dist/dme
 - The default action is **Move to Trash** (NSFileManager), never `rm`, so items are recoverable.
   Moving to Trash does **not** free space until the Trash is emptied — dmem says so.
 - Only **SAFE** items (rebuildable caches/logs) are pre-selected. REVIEW = look first (old downloads,
-  Xcode archives). CAREFUL = iOS backups. INFO = report only (Docker image, Mail, Messages): no checkbox, never deletable.
+  Xcode archives). CAREFUL = iOS backups. INFO = report only (Docker image, Ollama models, Mail, Messages): no checkbox, never deletable.
 - A path can be moved only if it was found by the scan **and** passes an allowlist check (`actions::validate`):
   it must sit under a known cleanup location, and `~/Documents`, `~/Desktop`, `~/.ssh`, Mail/Messages/Keychains,
   system paths, your home folder itself, `..` tricks and symlink escapes are refused.
