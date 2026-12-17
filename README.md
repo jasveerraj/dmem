@@ -29,6 +29,7 @@ Or build it yourself (Rust stable, macOS 11+): `scripts/bundle.sh` → `dist/dme
 - **Review ⌄** — expands a scrollable list of sections (Caches, Logs, Developer, Trash, Downloads, Mail & backups).
   Developer covers Xcode (DerivedData, archives, device support, simulators), Homebrew, pip/uv, npm, pnpm, Yarn, Bun,
   Cargo, Gradle and Maven caches, the VS Code extension download cache, plus Go modules and NuGet packages (REVIEW: needed for offline builds).
+  The Hugging Face folder in `~/.cache` is REVIEW too: it holds downloaded models and your login token.
   Tick items, hover a row for *Reveal in Finder*, then **Move to Trash**.
 - Double-click the card for a one-line pill. Click the small brain in the header to collapse to the icon.
 - The widget remembers its position and mode between launches.

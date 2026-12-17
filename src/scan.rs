@@ -180,7 +180,9 @@ fn specs() -> Vec<Spec> {
     use Risk::*;
     vec![
         Spec { skip: &["Homebrew", "pip"], ..spec(Caches, "Library/Caches", Children, Safe) },
-        Spec { skip: &["pip", "uv"], ..spec(Caches, ".cache", Children, Safe) },
+        Spec { skip: &["pip", "uv", "huggingface"], ..spec(Caches, ".cache", Children, Safe) },
+        // Holds downloaded models and the login token, so it is never pre-selected.
+        spec(Caches, ".cache/huggingface", Whole, Review),
         spec(Logs, "Library/Logs", Children, Safe),
         spec(Logs, "Library/Application Support/CrashReporter", Whole, Safe),
         spec(Dev, "Library/Developer/Xcode/DerivedData", Whole, Safe),
@@ -523,6 +525,15 @@ mod tests {
         assert!(crate::actions::validate(&h, &roots, &h.join("go")).is_err());
         assert!(crate::actions::validate(&h, &roots, &h.join(".bun")).is_err());
         let _ = fs::remove_dir_all(&h);
+    }
+
+    #[test]
+    fn hugging_face_needs_a_look_before_it_is_moved() {
+        let all = specs();
+        let cache = all.iter().find(|s| s.path == ".cache").unwrap();
+        assert!(cache.skip.contains(&"huggingface"), "it must not also be listed as a safe child of .cache");
+        let hf = all.iter().find(|s| s.path == ".cache/huggingface").unwrap();
+        assert!(hf.risk == Risk::Review && matches!(hf.mode, Mode::Whole));
     }
 
     #[test]
