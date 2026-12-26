@@ -214,6 +214,8 @@ fn specs() -> Vec<Spec> {
         spec(Dev, "Library/Containers/com.docker.docker/Data/vms", Whole, Info),
         // Downloaded AI models: often large, but chosen by you. Remove them with `ollama rm`.
         spec(Dev, ".ollama/models", Whole, Info),
+        // Installed Rust compilers: reported only. Remove old ones with `rustup toolchain uninstall`.
+        spec(Dev, ".rustup/toolchains", Whole, Info),
         Spec { protected: true, ..spec(Trash, ".Trash", Children, Review) },
         Spec { min_age_days: 90, ..spec(Downloads, "Downloads", Children, Review) },
         Spec { protected: true, ..spec(Backups, "Library/Application Support/MobileSync/Backup", Children, Careful) },
@@ -520,6 +522,10 @@ mod tests {
         // report-only: listed, never movable
         fs::create_dir_all(h.join(".ollama/models/blobs")).unwrap();
         for p in [".ollama", ".ollama/models", ".ollama/models/blobs"] {
+            assert!(crate::actions::validate(&h, &roots, &h.join(p)).is_err(), "{p} must be refused");
+        }
+        fs::create_dir_all(h.join(".rustup/toolchains/stable")).unwrap();
+        for p in [".rustup", ".rustup/toolchains", ".rustup/toolchains/stable"] {
             assert!(crate::actions::validate(&h, &roots, &h.join(p)).is_err(), "{p} must be refused");
         }
         assert!(crate::actions::validate(&h, &roots, &h.join("go")).is_err());
