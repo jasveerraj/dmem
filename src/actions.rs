@@ -121,7 +121,12 @@ fn log_line(log_dir: Option<&Path>, kind: &str, path: &str, size: u64, note: &st
     let Some(dir) = log_dir else { return };
     let _ = fs::create_dir_all(dir);
     let ts = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(dir.join("actions.log")) {
+    // Keep the record, but not forever in one file: past 1 MB the old log becomes actions.log.1.
+    let file = dir.join("actions.log");
+    if fs::metadata(&file).is_ok_and(|m| m.len() > 1_000_000) {
+        let _ = fs::rename(&file, dir.join("actions.log.1"));
+    }
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&file) {
         let _ = writeln!(f, "{ts}\t{kind}\t{size}\t{}\t{note}", path.replace(['\t', '\n'], " "));
     }
 }
@@ -231,6 +236,19 @@ mod tests {
         // reached THROUGH the link must resolve outside the allowlist and be refused.
         symlink(h.join("Documents"), h.join("Library/Caches/sneaky")).unwrap();
         assert!(validate(&h, &r, &h.join("Library/Caches/sneaky/thesis.txt")).is_err());
+        fs::remove_dir_all(&h).unwrap();
+    }
+
+    #[test]
+    fn a_big_action_log_rolls_over_without_losing_the_old_one() {
+        let h = fake_home("logroll");
+        let log = h.join("log");
+        fs::create_dir_all(&log).unwrap();
+        fs::write(log.join("actions.log"), vec![b'x'; 1_000_001]).unwrap();
+        log_line(Some(&log), "TRASH", "/some/path", 5, "new");
+        assert_eq!(fs::metadata(log.join("actions.log.1")).unwrap().len(), 1_000_001);
+        let now = fs::read_to_string(log.join("actions.log")).unwrap();
+        assert!(now.lines().count() == 1 && now.contains("new"), "{now}");
         fs::remove_dir_all(&h).unwrap();
     }
 
