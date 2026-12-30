@@ -35,7 +35,6 @@ Or build it yourself (Rust stable, macOS 11+): `scripts/bundle.sh` → `dist/dme
 - The widget remembers its position and mode between launches.
 - **Open at login** (bottom of the list, off by default): ticking it writes `~/Library/LaunchAgents/com.dmem.widget.plist`,
   unticking removes it. The row appears only when dmem runs from an installed app, so drag it to Applications first.
-  Not in the v0.1.3 download yet.
 - Keys: `r` rescan · `Space` toggle section under cursor · `m` mute · `q`/`Esc`/right-click quit (Esc/right-click cancel a confirmation first).
 
 ## Safety — read this
