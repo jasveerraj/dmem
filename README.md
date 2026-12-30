@@ -45,12 +45,12 @@ Or build it yourself (Rust stable, macOS 11+): `scripts/bundle.sh` → `dist/dme
 - The default action is **Move to Trash** (NSFileManager), never `rm`, so items are recoverable.
   Moving to Trash does **not** free space until the Trash is emptied — dmem says so.
 - Only **SAFE** items (rebuildable caches/logs) are pre-selected. REVIEW = look first (old downloads,
-  Xcode archives). CAREFUL = iOS backups. INFO = report only (Docker image, Ollama models, Mail, Messages): no checkbox, never deletable.
+  Xcode archives). CAREFUL = iOS backups. INFO = report only (Docker image, Ollama models, Rust toolchains, Mail, Messages): no checkbox, never deletable.
 - A path can be moved only if it was found by the scan **and** passes an allowlist check (`actions::validate`):
   it must sit under a known cleanup location, and `~/Documents`, `~/Desktop`, `~/.ssh`, Mail/Messages/Keychains,
   system paths, your home folder itself, `..` tricks and symlink escapes are refused.
 - **Empty Trash** is the only permanent delete: direct children of `~/.Trash` only, after confirmation.
-- Every action is appended to `~/Library/Application Support/dmem/actions.log` (time, action, bytes, path).
+- Every action is appended to `~/Library/Application Support/dmem/actions.log` (time, action, bytes, path); past 1 MB it rolls over to `actions.log.1`.
 - If dmem ever crashes, the reason is appended to `panic.log` in the same folder (local only; nothing is sent).
 - Scanning is read-only: one background thread at low priority, never crosses filesystems or follows symlinks.
   Sizes are allocated bytes like `du`. Scan results are cached in `~/Library/Application Support/dmem/cache.tsv`.
