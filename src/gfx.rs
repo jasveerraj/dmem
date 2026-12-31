@@ -555,7 +555,7 @@ impl Renderer {
     fn set_clip(&mut self, y0: f32, y1: f32, lw: f32, sc: f32) {
         let (Some(pix), y1) = (self.pix.as_ref(), y1.max(y0)) else { return };
         let (w, h) = (pix.width(), pix.height());
-        if self.mask.as_ref().map_or(true, |m| m.width() != w || m.height() != h) {
+        if self.mask.as_ref().is_none_or(|m| m.width() != w || m.height() != h) {
             self.mask = Mask::new(w, h);
         }
         let Some(m) = self.mask.as_mut() else { return };
@@ -583,7 +583,7 @@ impl Renderer {
     }
 
     pub fn render(&mut self, v: &View, w: u32, h: u32, scale: f32, out: &mut [u32]) {
-        if self.pix.as_ref().map_or(true, |p| p.width() != w || p.height() != h) {
+        if self.pix.as_ref().is_none_or(|p| p.width() != w || p.height() != h) {
             self.pix = Pixmap::new(w, h);
         }
         let Some(pix) = self.pix.as_mut() else { return };
@@ -733,7 +733,7 @@ impl Renderer {
         }
         // Legend: the biggest categories, as many as fit.
         let mut top = cats.clone();
-        top.sort_by(|a, b| b.1.cmp(&a.1));
+        top.sort_by_key(|t| std::cmp::Reverse(t.1));
         let mut x = left;
         for (c, bytes) in top.iter().take(3) {
             let label = format!("{} {}", c.name(), fmt_gb(*bytes));
