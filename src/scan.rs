@@ -216,6 +216,9 @@ fn specs() -> Vec<Spec> {
         spec(Dev, ".ollama/models", Whole, Info),
         // Installed Rust compilers: reported only. Remove old ones with `rustup toolchain uninstall`.
         spec(Dev, ".rustup/toolchains", Whole, Info),
+        // Android SDK and installed Python versions: reported only. Use Android Studio's SDK Manager or `pyenv uninstall`.
+        spec(Dev, "Library/Android/sdk", Whole, Info),
+        spec(Dev, ".pyenv/versions", Whole, Info),
         Spec { protected: true, ..spec(Trash, ".Trash", Children, Review) },
         Spec { min_age_days: 90, ..spec(Downloads, "Downloads", Children, Review) },
         Spec { protected: true, ..spec(Backups, "Library/Application Support/MobileSync/Backup", Children, Careful) },
@@ -525,6 +528,11 @@ mod tests {
             assert!(crate::actions::validate(&h, &roots, &h.join(p)).is_err(), "{p} must be refused");
         }
         fs::create_dir_all(h.join(".rustup/toolchains/stable")).unwrap();
+        fs::create_dir_all(h.join("Library/Android/sdk/platforms")).unwrap();
+        fs::create_dir_all(h.join(".pyenv/versions/3.12.1")).unwrap();
+        for p in ["Library/Android", "Library/Android/sdk", "Library/Android/sdk/platforms", ".pyenv", ".pyenv/versions", ".pyenv/versions/3.12.1"] {
+            assert!(crate::actions::validate(&h, &roots, &h.join(p)).is_err(), "{p} must be refused");
+        }
         for p in [".rustup", ".rustup/toolchains", ".rustup/toolchains/stable"] {
             assert!(crate::actions::validate(&h, &roots, &h.join(p)).is_err(), "{p} must be refused");
         }
