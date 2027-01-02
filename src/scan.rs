@@ -610,7 +610,7 @@ mod tests {
         let mut w = Walker { cancel: &cancel, ticks: 0, denied: false };
         let md = fs::symlink_metadata(&d).unwrap();
         let sz = w.size_of(&d, &md);
-        assert!(sz >= 100_000 && sz < 1_000_000, "size {sz}");
+        assert!((100_000..1_000_000).contains(&sz), "size {sz}");
         fs::remove_dir_all(&d).unwrap();
     }
 }

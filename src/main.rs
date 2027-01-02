@@ -457,7 +457,7 @@ impl App {
                     warn.push("Includes CAREFUL items (backups).".into());
                 }
                 if p.total > ONE_GB {
-                    warn.push(format!("That is more than 1 GB."));
+                    warn.push("That is more than 1 GB.".into());
                 }
             } else if p.careful {
                 warn.push("Includes CAREFUL items (backups).".into());
